@@ -212,7 +212,7 @@ public class MotorPHPayrollSystem {
             } else if (choice == 2) {
                 System.out.println("Exiting the program.");
                 return;
-            } else {
+            } else { 
                 System.out.println("Invalid option.");
             }
         }
