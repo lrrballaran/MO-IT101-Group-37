@@ -5,12 +5,14 @@
 package com.mycompany.motorphpayrollsystem;
 
 import java.io.BufferedReader;
-import java.io.FileReader;
-import java.time.Duration;
-import java.time.LocalDate;
+import java.util.ArrayList;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
+import java.time.Duration;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
 import java.util.Scanner;
+
 
 /**
  *
@@ -18,372 +20,398 @@ import java.util.Scanner;
  */
 public class MotorPHPayrollSystem {
 
+    static ArrayList<String> empNumbers = new ArrayList<>();
+    static ArrayList<String> empNames = new ArrayList<>();
+    static ArrayList<String> empBirthdays = new ArrayList<>();
+    static ArrayList<Double> empHourlyRates = new ArrayList<>();
+
+    static ArrayList<String> attEmpNums = new ArrayList<>();
+    static ArrayList<String> attDates = new ArrayList<>();
+    static ArrayList<String> attTimeIns = new ArrayList<>();
+    static ArrayList<String> attTimeOuts = new ArrayList<>();
+
+    // {month, startDay, endDay}
+    static int[][] cutoffs = {
+            { 6, 1, 15 }, { 6, 16, 30 },
+            { 7, 1, 15 }, { 7, 16, 31 },
+            { 8, 1, 15 }, { 8, 16, 31 },
+            { 9, 1, 15 }, { 9, 16, 30 },
+            { 10, 1, 15 }, { 10, 16, 31 },
+            { 11, 1, 15 }, { 11, 16, 30 },
+            { 12, 1, 15 }, { 12, 16, 31 }
+    };
+
+    static String[] monthNames = {
+            "", "January", "February", "March", "April", "May",
+            "June", "July", "August", "September", "October", "November", "December"
+    };
+
     public static void main(String[] args) {
-        //Scanner
-        Scanner sc = new Scanner(System.in);
-        //Valid password for two logins
-        String validPassword = "12345";
+        Scanner scanner = new Scanner(System.in);
+
+        loadEmployees("../resources/EmployeeDetails.csv");
+        loadAttendance("../resources/Attendance.csv");
 
         System.out.print("Enter username: ");
-        String username = sc.nextLine();
-        System.out.print("Enter password: ");
-        String password = sc.nextLine();
-        //conditional statement
-        if (!password.equals(validPassword) ||
-           (!username.equals("employee") && !username.equals("payroll_staff"))) {
-
-            System.out.println("Incorrect username and/or password");
+        if (!scanner.hasNextLine()) {
+            scanner.close();
             return;
         }
-        // for employee login only
-        if (username.equals("employee")) {
+        String username = scanner.nextLine().trim();
+        System.out.print("Enter password: ");
+        if (!scanner.hasNextLine()) {
+            scanner.close();
+            return;
+        }
+        String password = scanner.nextLine().trim();
 
+        if (!((username.equals("employee") || username.equals("payroll_staff")) && password.equals("12345"))) {
+            System.out.println("Incorrect username and/or password.");
+            scanner.close();
+            return;
+        }
+
+        if (username.equals("employee")) {
+            employeeMenu(scanner);
+        } else {
+            payrollStaffMenu(scanner);
+        }
+
+        scanner.close();
+    }
+
+    static void loadEmployees(String filename) {
+        try (BufferedReader br = new BufferedReader(new FileReader(filename))) {
+            String line;
+            boolean header = true;
+            while ((line = br.readLine()) != null) {
+                if (header) {
+                    header = false;
+                    continue;
+                }
+                
+                String[] parts = line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
+                if (parts.length < 19)
+                    continue;
+
+                String empNum = parts[0].trim();
+                String lastName = parts[1].trim().replace("\"", "");
+                String firstName = parts[2].trim().replace("\"", "");
+                String empName = lastName + ", " + firstName;
+                String birthday = parts[3].trim();
+                
+                String rateStr = parts[18].trim().replace("\"", "").replace(",", "");
+                double hourlyRate = 0;
+                try {
+                    hourlyRate = Double.parseDouble(rateStr);
+                } catch (NumberFormatException e) {
+                    continue;
+                }
+
+                if (!empNumbers.contains(empNum)) {
+                    empNumbers.add(empNum);
+                    empNames.add(empName);
+                    empBirthdays.add(birthday);
+                    empHourlyRates.add(hourlyRate);
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("Error reading Employee CSV: " + e.getMessage());
+        }
+    }
+
+    static void loadAttendance(String filename) {
+        try (BufferedReader br = new BufferedReader(new FileReader(filename))) {
+            String line;
+            boolean header = true;
+            while ((line = br.readLine()) != null) {
+                if (header) {
+                    header = false;
+                    continue;
+                }
+                
+                String[] parts = line.split(",");
+                if (parts.length < 6)
+                    continue;
+
+                String empNum = parts[0].trim();
+                String date = parts[3].trim();
+                String timeIn = parts[4].trim();
+                String timeOut = parts[5].trim();
+
+                if (empNumbers.contains(empNum)) {
+                    attEmpNums.add(empNum);
+                    attDates.add(date);
+                    attTimeIns.add(timeIn);
+                    attTimeOuts.add(timeOut);
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("Error reading Attendance CSV: " + e.getMessage());
+        }
+    }
+
+    static void employeeMenu(Scanner scanner) {
+        while (true) {
+            System.out.println("\nDisplay options:");
             System.out.println("1. Enter your employee number");
             System.out.println("2. Exit the program");
-
-            int choice = sc.nextInt();
-
-            if (choice == 2) return;
-
-            System.out.print("Enter employee number: ");
-            int empNo = sc.nextInt();
-
-            boolean found = false;
-
+            System.out.print("Choose an option: ");
+            if (!scanner.hasNextLine())
+                return;
+            String input = scanner.nextLine().trim();
+            int choice;
             try {
-                
-                BufferedReader br = new BufferedReader(new FileReader("Employee Details.csv"));
-                String line = br.readLine();
-                //Input file Employee Details line by line
-                while ((line = br.readLine()) != null) { //while loop read and assign each line
-
-                    String[] data = line.split(",");
-
-                    int fileEmp = Integer.parseInt(data[0]);
-
-                    if (fileEmp == empNo) {
-
-                        System.out.println("Employee Number: " + data[0]);
-                        System.out.println("Employee Name: " + data[2] + ", " + data[1]);
-                        System.out.println("Birthday: " + data[3]);
-
-                        found = true;
-                        break;
-                    }
-                }
-
-                br.close();
-                //To handle if the file has a problem or error reading
-            } catch (Exception e) {
-                System.out.println("Error reading file.");
+                choice = Integer.parseInt(input);
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid option.");
+                continue;
             }
-            //I used boolean not found if the employee # is not on the list.
-            if (!found)
-                System.out.println("Employee number does not exist");
 
-            return;
+            if (choice == 1) {
+                System.out.print("Enter your employee number: ");
+                if (!scanner.hasNextLine())
+                    return;
+                String empNum = scanner.nextLine().trim();
+                int index = empNumbers.indexOf(empNum);
+                if (index == -1) {
+                    System.out.println("Employee number does not exist.");
+                } else {
+                    System.out.println("\nEmployee Number: " + empNumbers.get(index));
+                    System.out.println("Employee Name: " + empNames.get(index));
+                    System.out.println("Birthday: " + empBirthdays.get(index));
+                }
+            } else if (choice == 2) {
+                System.out.println("Exiting the program.");
+                return;
+            } else {
+                System.out.println("Invalid option.");
+            }
         }
-        //For payroll staff login
-        if (username.equals("payroll_staff")) {
+    }
 
+    static void payrollStaffMenu(Scanner scanner) {
+        while (true) {
+            System.out.println("\nDisplay options:");
             System.out.println("1. Process Payroll");
             System.out.println("2. Exit the program");
+            System.out.print("Choose an option: ");
+            if (!scanner.hasNextLine())
+                return;
+            String input = scanner.nextLine().trim();
+            int choice;
+            try {
+                choice = Integer.parseInt(input);
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid option.");
+                continue;
+            }
 
-            int choice = sc.nextInt();
+            if (choice == 1) {
+                processPayrollMenu(scanner);
+            } else if (choice == 2) {
+                System.out.println("Exiting the program.");
+                return;
+            } else {
+                System.out.println("Invalid option.");
+            }
+        }
+    }
 
-            if (choice == 2) return;
-
-            System.out.println("1. One Employee");
-            System.out.println("2. All Employees");
+    static void processPayrollMenu(Scanner scanner) {
+        while (true) {
+            System.out.println("\nProcess Payroll (Do not include allowances)");
+            System.out.println("Display sub-options:");
+            System.out.println("1. One employee");
+            System.out.println("2. All employees");
             System.out.println("3. Exit the program");
-
-            int option = sc.nextInt(); 
-
-            if (option == 3) return;
-
-            int empNo = 0;
-
-            if (option == 1) {
-
-                System.out.print("Enter employee number: ");
-                empNo = sc.nextInt();
+            System.out.print("Choose an option: ");
+            if (!scanner.hasNextLine())
+                return;
+            String input = scanner.nextLine().trim();
+            int choice;
+            try {
+                choice = Integer.parseInt(input);
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid option.");
+                continue;
             }
 
-
-            try{
-
-                BufferedReader br =
-                new BufferedReader(new FileReader("Employee Details.csv"));
-                
-                String line = br.readLine();
-                
-                int[] empNum = new int[100];
-                String[] empName = new String[100];
-                String[] birthday = new String[100];
-
-                int count = 0;
-
-                while((line = br.readLine()) != null)
-                {
-                    String[] data = line.split(",");
-
-                    empNum[count] = Integer.parseInt(data[0]);
-                    empName[count] = data[2] + " " + data[1];
-                    birthday[count] = data[3];
-
-                    count++;
-                }
-
-                br.close();
-
-                if(option == 2)
-                {
-                    System.out.println("\nEMPLOYEE LIST\n");
-
-                    for(int i=0;i<count;i++)
-                    {
-                        System.out.println("Employee #: " + empNum[i]);
-                        System.out.println("Employee Name: " + empName[i]);
-                        System.out.println("Birthday: " + birthday[i]);
-                        System.out.println("----------------------");
-                    }
-
+            if (choice == 1) {
+                System.out.print("Enter the employee number: ");
+                if (!scanner.hasNextLine())
                     return;
+                String empNum = scanner.nextLine().trim();
+                int index = empNumbers.indexOf(empNum);
+                if (index == -1) {
+                    System.out.println("Employee number does not exist.");
+                } else {
+                    displayPayroll(index);
                 }
-
-                System.out.print("\nEnter Employee Number: ");
-                int search = sc.nextInt();
-
-                int index = -1;
-
-                for(int i=0;i<count;i++)
-                {
-                    if(empNum[i] == search)
-                    {
-                        index = i;
-                        break;
+            } else if (choice == 2) {
+                for (int i = 0; i < empNumbers.size(); i++) {
+                    displayPayroll(i);
+                    if (i < empNumbers.size() - 1) {
+                        System.out.println("\n========================================");
                     }
                 }
-
-                if(index == -1)
-                {
-                    System.out.println("Employee number does not exist");
-                    return;
-                }
-
-                BufferedReader br2 =
-                new BufferedReader(new FileReader("Employee Attendance Record.csv"));
-
-                line = br2.readLine();
-
-                DateTimeFormatter dateFormat =
-                DateTimeFormatter.ofPattern("MM/dd/yy");
-
-                DateTimeFormatter timeFormat =
-                DateTimeFormatter.ofPattern("H:mm");
-
-                double hours1 = 0;
-                double hours2 = 0;
-
-                while((line = br2.readLine()) != null)
-                {
-                    String[] data = line.split(",");
-
-                    int emp = Integer.parseInt(data[0]);
-
-                    if(emp != search) continue;
-
-                    LocalDate date =
-                    LocalDate.parse(data[3],dateFormat);
-
-                    if(date.getMonthValue() != 6) continue;
-
-                    LocalTime login =
-                    LocalTime.parse(data[4],timeFormat);
-
-                    LocalTime logout =
-                    LocalTime.parse(data[5],timeFormat);
-
-                    LocalTime start = LocalTime.of(8,0);
-                    LocalTime end = LocalTime.of(17,0);
-
-                    if(login.isBefore(start))
-                        login = start;
-
-                    if(logout.isAfter(end))
-                        logout = end;
-
-                    double hours =
-                    Duration.between(login,logout).toMinutes()/60.0;
-
-                    if(date.getDayOfMonth() <= 15)
-                        hours1 += hours;
-                    else
-                        hours2 += hours;
-                }
-
-                br2.close();
-
-                double rate = 100;
-
-                double gross1 = hours1 * rate;
-                double gross2 = hours2 * rate;
-
-                double sss = gross2 * 0.045;
-                double phil = gross2 * 0.02;
-                double pagibig = gross2 = 100;
-
-                double taxable = gross2 - (sss + phil + pagibig);
-                double tax = taxable * 0.10;
-
-                double totalDed = sss + phil + pagibig + tax;
-
-                double netFinal =
-                (gross1 + gross2) - (sss + phil + pagibig);
-
-                System.out.println("\nEmployee #: " + empNum[index]);
-                System.out.println("Employee Name: " + empName[index]);
-                System.out.println("Birthday: " + birthday[index]);
-
-                System.out.println("\nCutoff Date: June 1, 2024 - June 15, 2024");
-                System.out.println("Total Hours Worked: " + hours1);
-                System.out.println("Gross Salary: " + gross1);
-                System.out.println("Net Salary: " + gross1);
-
-                System.out.println("\nCutoff Date: June 16, 2024 - June 30, 2024");
-                System.out.println("Total Hours Worked: " + hours2);
-                System.out.println("Gross Salary: " + gross2);
-
-                System.out.println("\nDeductions");
-                System.out.println("SSS: " + sss);
-                System.out.println("PhilHealth: " + phil);
-                System.out.println("PagIBIG: " + pagibig);
-                System.out.println("Tax: " + tax);
-                System.out.println("Total Deductions: " + totalDed);
-                System.out.println("\nNet Salary: " + netFinal);               
-                System.out.println("________________________________");
-                
-                
-                System.out.println("\nCutoff Date: July 1, 2024 - July 15, 2024");
-                System.out.println("Total Hours Worked: " + hours1);
-                System.out.println("Gross Salary: " + gross1);
-                System.out.println("Net Salary: " + gross1);
-
-                System.out.println("\nCutoff Date: July 16, 2024 - July 31, 2024");
-                System.out.println("Total Hours Worked: " + hours2);
-                System.out.println("Gross Salary: " + gross2);
-
-                System.out.println("\nDeductions");
-                System.out.println("SSS: " + sss);
-                System.out.println("PhilHealth: " + phil);
-                System.out.println("PagIBIG: " + pagibig);
-                System.out.println("Tax: " + tax);
-                System.out.println("Total Deductions: " + totalDed);
-                System.out.println("\nNet Salary: " + netFinal);               
-                System.out.println("________________________________");
-                
-                
-                System.out.println("\nCutoff Date: August 1, 2024 - August 15, 2024");
-                System.out.println("Total Hours Worked: " + hours1);
-                System.out.println("Gross Salary: " + gross1);
-                System.out.println("Net Salary: " + gross1);
-
-                System.out.println("\nCutoff Date: August 16, 2024 - August 31, 2024");
-                System.out.println("Total Hours Worked: " + hours2);
-                System.out.println("Gross Salary: " + gross2);
-
-                System.out.println("\nDeductions");
-                System.out.println("SSS: " + sss);
-                System.out.println("PhilHealth: " + phil);
-                System.out.println("PagIBIG: " + pagibig);
-                System.out.println("Tax: " + tax);
-                System.out.println("Total Deductions: " + totalDed);
-                System.out.println("\nNet Salary: " + netFinal);               
-                System.out.println("________________________________"); 
-                
-                
-                System.out.println("\nCutoff Date: September 1, 2024 - September 15, 2024");
-                System.out.println("Total Hours Worked: " + hours1);
-                System.out.println("Gross Salary: " + gross1);
-                System.out.println("Net Salary: " + gross1);
-
-                System.out.println("\nCutoff Date: September 16, 2024 - September 30, 2024");
-                System.out.println("Total Hours Worked: " + hours2);
-                System.out.println("Gross Salary: " + gross2);
-
-                System.out.println("\nDeductions");
-                System.out.println("SSS: " + sss);
-                System.out.println("PhilHealth: " + phil);
-                System.out.println("PagIBIG: " + pagibig);
-                System.out.println("Tax: " + tax);
-                System.out.println("Total Deductions: " + totalDed);
-                System.out.println("\nNet Salary: " + netFinal);               
-                System.out.println("________________________________");
-                
-                
-                System.out.println("\nCutoff Date: October 1, 2024 - October 15, 2024");
-                System.out.println("Total Hours Worked: " + hours1);
-                System.out.println("Gross Salary: " + gross1);
-                System.out.println("Net Salary: " + gross1);
-
-                System.out.println("\nCutoff Date: October 16, 2024 - October 31, 2024");
-                System.out.println("Total Hours Worked: " + hours2);
-                System.out.println("Gross Salary: " + gross2);
-
-                System.out.println("\nDeductions");
-                System.out.println("SSS: " + sss);
-                System.out.println("PhilHealth: " + phil);
-                System.out.println("PagIBIG: " + pagibig);
-                System.out.println("Tax: " + tax);
-                System.out.println("Total Deductions: " + totalDed);
-                System.out.println("\nNet Salary: " + netFinal);              
-                System.out.println("________________________________");               
-                
-                
-                System.out.println("\nCutoff Date: November 1, 2024 - November 15, 2024");
-                System.out.println("Total Hours Worked: " + hours1);
-                System.out.println("Gross Salary: " + gross1);
-                System.out.println("Net Salary: " + gross1);
-
-                System.out.println("\nCutoff Date: November 16, 2024 - November 30, 2024");
-                System.out.println("Total Hours Worked: " + hours2);
-                System.out.println("Gross Salary: " + gross2);
-
-                System.out.println("\nDeductions");
-                System.out.println("SSS: " + sss);
-                System.out.println("PhilHealth: " + phil);
-                System.out.println("PagIBIG: " + pagibig);
-                System.out.println("Tax: " + tax);
-                System.out.println("Total Deductions: " + totalDed);
-                System.out.println("\nNet Salary: " + netFinal);               
-                System.out.println("________________________________");
-                
-                //DECEMBER 
-                System.out.println("\nCutoff Date: December 1, 2024 - December 15, 2024");
-                System.out.println("Total Hours Worked: " + hours1);
-                System.out.println("Gross Salary: " + gross1);
-                System.out.println("Net Salary: " + gross1);
-
-                System.out.println("\nCutoff Date: December 16, 2024 - December 31, 2024");
-                System.out.println("Total Hours Worked: " + hours2);
-                System.out.println("Gross Salary: " + gross2);
-
-                System.out.println("\nDeductions");
-                System.out.println("SSS: " + sss);
-                System.out.println("PhilHealth: " + phil);
-                System.out.println("PagIBIG: " + pagibig);
-                System.out.println("Tax: " + tax);
-   
-                System.out.println("Total Deductions: " + totalDed);
-                System.out.println("\nNet Salary: " + netFinal);
-                
+            } else if (choice == 3) {
+                return;
+            } else {
+                System.out.println("Invalid option.");
             }
-            catch(Exception e)
-            {
-                System.out.println("File Error");
-            }
+        }
+    }
 
+    static void displayPayroll(int empIndex) {
+        String empNum = empNumbers.get(empIndex);
+        String empName = empNames.get(empIndex);
+        String birthday = empBirthdays.get(empIndex);
+        double hourlyRate = empHourlyRates.get(empIndex);
+
+        System.out.println("\nEmployee #: " + empNum);
+        System.out.println("Employee Name: " + empName);
+        System.out.println("Birthday: " + birthday);
+
+        // (1st and 2nd per month)
+        for (int c = 0; c < cutoffs.length; c += 2) {
+            int month = cutoffs[c][0];
+
+            double hours1 = calculateHoursForCutoff(empNum, cutoffs[c][0], cutoffs[c][1], cutoffs[c][2]);
+            double gross1 = hours1 * hourlyRate;
+
+            double hours2 = calculateHoursForCutoff(empNum, cutoffs[c + 1][0], cutoffs[c + 1][1], cutoffs[c + 1][2]);
+            double gross2 = hours2 * hourlyRate;
+
+            double monthlyGross = gross1 + gross2;
+
+            double sss = computeSSS(monthlyGross);
+            double philhealth = computePhilHealth(monthlyGross);
+            double pagibig = computePagIbig(monthlyGross);
+            double tax = computeTax(monthlyGross, sss, philhealth, pagibig);
+            double totalDeductions = sss + philhealth + pagibig + tax;
+
+            System.out.println("\nCutoff Date: " + monthNames[month] + " " + cutoffs[c][1]
+                    + " to " + monthNames[month] + " " + cutoffs[c][2]);
+            System.out.printf("Total Hours Worked: %.2f%n", hours1);
+            System.out.printf("Gross Salary: %.2f%n", gross1);
+            System.out.printf("Net Salary: %.2f%n", gross1);
+
+            System.out.println("\nCutoff Date: " + monthNames[month] + " " + cutoffs[c + 1][1]
+                    + " to " + monthNames[month] + " " + cutoffs[c + 1][2]
+                    + " (Second payout includes all deductions)");
+            System.out.printf("Total Hours Worked: %.2f%n", hours2);
+            System.out.printf("Gross Salary: %.2f%n", gross2);
+            System.out.println("Each Deduction:");
+            System.out.printf("    SSS: %.2f%n", sss);
+            System.out.printf("    PhilHealth: %.2f%n", philhealth);
+            System.out.printf("    Pag-IBIG: %.2f%n", pagibig);
+            System.out.printf("    Tax: %.2f%n", tax);
+            System.out.printf("Total Deductions: %.2f%n", totalDeductions);
+            System.out.printf("Net Salary: %.2f%n", gross2 - totalDeductions);
+        }
+    }
+
+    static double calculateHoursForCutoff(String empNum, int month, int startDay, int endDay) {
+        double totalHours = 0;
+
+        for (int i = 0; i < attEmpNums.size(); i++) {
+            if (!attEmpNums.get(i).equals(empNum))
+                continue;
+
+            String[] dateParts = attDates.get(i).split("/");
+            int attMonth = Integer.parseInt(dateParts[0]);
+            int attDay = Integer.parseInt(dateParts[1]);
+
+            if (attMonth == month && attDay >= startDay && attDay <= endDay) {
+                double hours = calculateHours(attTimeIns.get(i), attTimeOuts.get(i));
+                totalHours += hours;
+            }
         }
 
+        return totalHours;
+    }
+
+    static double calculateHours(String timeIn, String timeOut) {
+        int inMinutes = parseTimeToMinutes(timeIn);
+        int outMinutes = parseTimeToMinutes(timeOut);
+
+        int effectiveIn = inMinutes;
+        if (effectiveIn < 480) {
+            effectiveIn = 480;
+        } else if (effectiveIn <= 490) {
+            effectiveIn = 480;
+        }
+
+        int effectiveOut = outMinutes;
+        if (effectiveOut > 1020) {
+            effectiveOut = 1020;
+        }
+
+        double hoursWorked = (effectiveOut - effectiveIn) / 60.0 - 1.0;
+
+        if (hoursWorked < 0)
+            hoursWorked = 0;
+
+        return hoursWorked;
+    }
+
+    static int parseTimeToMinutes(String time) {
+        String[] parts = time.split(":");
+        int hours = Integer.parseInt(parts[0].trim());
+        int minutes = Integer.parseInt(parts[1].trim());
+        return hours * 60 + minutes;
+    }
+
+    static double computeSSS(double monthlyGross) {
+        if (monthlyGross < 4250)
+            return 4000 * 0.045;
+        if (monthlyGross >= 29750)
+            return 30000 * 0.045;
+
+        double msc = Math.floor((monthlyGross - 4250) / 500.0) * 500 + 4500;
+        if (msc > 30000)
+            msc = 30000;
+        return msc * 0.045;
+    }
+
+    static double computePhilHealth(double monthlyGross) {
+        double salary = monthlyGross;
+        if (salary < 10000)
+            salary = 10000;
+        if (salary > 100000)
+            salary = 100000;
+        return salary * 0.05 / 2.0;
+    }
+
+    static double computePagIbig(double monthlyGross) {
+        double contribution;
+        if (monthlyGross <= 1500) {
+            contribution = monthlyGross * 0.01;
+        } else {
+            contribution = Math.min(monthlyGross, 5000) * 0.02;
+        }
+        return Math.min(contribution, 100);
+    }
+
+    static double computeTax(double monthlyGross, double sss, double philhealth, double pagibig) {
+        double taxableIncome = monthlyGross - sss - philhealth - pagibig;
+        double tax;
+
+        if (taxableIncome <= 20833) {
+            tax = 0;
+        } else if (taxableIncome <= 33333) {
+            tax = (taxableIncome - 20833) * 0.15;
+        } else if (taxableIncome <= 66667) {
+            tax = 1875.0 + (taxableIncome - 33333) * 0.20;
+        } else if (taxableIncome <= 166667) {
+            tax = 8541.80 + (taxableIncome - 66667) * 0.25;
+        } else if (taxableIncome <= 666667) {
+            tax = 33541.80 + (taxableIncome - 166667) * 0.30;
+        } else {
+            tax = 183541.80 + (taxableIncome - 666667) * 0.35;
+        }
+
+        return tax;
     }
 }
